@@ -18,11 +18,18 @@ export function setVisited(x, y) {
 
 export const ITEMS = [
   { type: "pickaxe",
-    taken: false,
+    taken: true,
      x: 10, y: 10 },
   { type: "sword",
-    taken: false,
-    x: 0, y: 0 }
+    taken: true,
+    x: 0, y: 0 },
+  { type: "totem",
+    x: 20,
+    y: 20,
+    taken: true,
+    placed: false,
+    radius: 3,
+    healRate: 0.06} // 1フレームあたり
 ];
 
 // =====================
@@ -43,10 +50,11 @@ export const player = {
   angle: 0,
   gasLevel: 0,
   inventory: {
-    "sword": false,
-    "pickaxe": false,
+    "sword": true,
+    "pickaxe": true,
     "shovel": false,
-    "gasMask": false
+    "gasMask": false,
+    "totem": true,
   },
   has(item) {
     return this.inventory[item];

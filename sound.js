@@ -39,6 +39,8 @@ export const SFX = {
   bgm: loadMusic("/material/alices/Lounge.mp3"),
   heartbeat: loadSound("/material/alices/Heartbeat.mp3"),
   breathing: loadSound("/material/alices/breathing.mp3"),
+  healing: loadSound("/material/alices/Healing.mp3"),
+  brokenwall: loadSound("/material/alices/brokenWall.mp3")
 };
 
 export function resumeAudio() {

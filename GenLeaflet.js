@@ -141,6 +141,7 @@ export function carveSafeRoom(map, width, height) {
 export function digFromDoor(map, door, dir) {
   const dx = dir.x;
   const dy = dir.y;
+  let t = 0;
 
   let x = door.x + dx;
   let y = door.y + dy;
@@ -153,7 +154,7 @@ export function digFromDoor(map, door, dir) {
   ) {
     // 既存の部屋 or 通路に当たったら終了
     if (map[y][x] === " ") {
-      return;
+      return t;
     }
 
     // 掘る
@@ -161,6 +162,7 @@ export function digFromDoor(map, door, dir) {
 
     x += dx;
     y += dy;
+    t += 1;
   }
 }
 

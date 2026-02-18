@@ -1,5 +1,6 @@
 import {player, BASE_FOV, ITEMS} from "/GoodGame/FPSGame/shared.js";
 import { digFromDoor } from "/GoodGame/FPSGame/GenLeaflet.js";
+import { SFX } from "/GoodGame/FPSGame/sound.js";
 
 // yは 0〜1（上→下）
 // 戻り値は「その高さでの半幅」
@@ -96,6 +97,58 @@ function drawPickaxeIcon(ctx, x, y, scale = 1) {
   ctx.restore();
 }
 
+function drawTotemIcon(ctx, x, y, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // ===== 台座 =====
+  ctx.fillStyle = "#555";
+  ctx.fillRect(6, 28, 12, 4);
+
+  // ===== 本体（石柱） =====
+  ctx.fillStyle = "#777";
+  ctx.fillRect(8, 8, 8, 20);
+
+  // 石の陰影
+  ctx.fillStyle = "#666";
+  ctx.fillRect(8, 8, 3, 20);
+
+  // ===== 顔の彫刻 =====
+  // 目
+  ctx.fillStyle = "#222";
+  ctx.fillRect(10, 12, 1, 1);
+  ctx.fillRect(13, 12, 1, 1);
+
+  // 口
+  ctx.fillRect(11, 16, 2, 1);
+
+  // ===== 回復コア（発光部分） =====
+  ctx.fillStyle = "#55ff88";
+  ctx.beginPath();
+  ctx.arc(12, 4, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // コアの縁
+  ctx.strokeStyle = "#2aa85f";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // ===== 装飾ライン =====
+  ctx.strokeStyle = "#444";
+  ctx.beginPath();
+  ctx.moveTo(8, 20);
+  ctx.lineTo(16, 20);
+  ctx.stroke();
+
+  // ===== 全体の縁取り =====
+  ctx.strokeStyle = "black";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(7, 3, 10, 29);
+
+  ctx.restore();
+}
+
 export function drawHeldSword(canvas,ctx) {
   if (!player.has("sword")) return;
 
@@ -103,15 +156,15 @@ export function drawHeldSword(canvas,ctx) {
 
   // 背景プレート
   ctx.fillStyle = "rgba(0,0,0,0.5)";
-  ctx.fillRect(10, 10, 110, 44);
+  ctx.fillRect(10, 118, 110, 44);
 
   // 剣アイコン
-  drawSwordIcon(ctx, 20, 16, 1);
+  drawSwordIcon(ctx, 20, 128, 1);
 
   // 文字
   ctx.fillStyle = "white";
   ctx.font = "bold 22px sans-serif";
-  ctx.fillText("剣", 64, 40);
+  ctx.fillText("剣[3]", 64, 150);
 
   ctx.restore();
 }
@@ -121,13 +174,29 @@ export function drawHeldPickaxe(canvas,ctx) {
 
   ctx.save();
   ctx.fillStyle = "rgba(0,0,0,0.5)";
-  ctx.fillRect(10, 64, 160, 48);
+  ctx.fillRect(10, 64, 160, 50);
 
   drawPickaxeIcon(ctx, 20, 70, 1);
 
   ctx.fillStyle = "white";
   ctx.font = "bold 20px sans-serif";
-  ctx.fillText("ピッケル", 64, 98);
+  ctx.fillText("ピッケル[2]", 64, 98);
+
+  ctx.restore();
+}
+
+export function drawHeldTotem(canvas,ctx) {
+  if (!player.has("totem")) return;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.5)";
+  ctx.fillRect(10, 10, 160, 50);
+
+  drawTotemIcon(ctx, 20, 16, 1);
+
+  ctx.fillStyle = "white";
+  ctx.font = "bold 20px sans-serif";
+  ctx.fillText("トーテム[1]", 64, 40);
 
   ctx.restore();
 }
@@ -187,6 +256,23 @@ export function drawPickaxe(screenX, centerY, dist, canvas, ctx) {
   }
 }
 
+export function drawTotem(screenX, centerY, dist, canvas, ctx) {
+  const item = ITEMS.find(i => i.type === "totem");
+  if (!item.placed) return;
+
+  const h = canvas.height / dist * 0.6;
+  const y = centerY;
+
+  ctx.fillStyle = "#3fa";
+  ctx.fillRect(screenX - h * 0.1, y, h * 0.2, h);
+
+  // 上の光
+  ctx.beginPath();
+  ctx.arc(screenX, y, h * 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(100,255,200,0.8)";
+  ctx.fill();
+}
+
 function getFacingDir(angle) {
   const a = (angle + Math.PI * 2) % (Math.PI * 2);
 
@@ -196,18 +282,42 @@ function getFacingDir(angle) {
   return { x: 0, y: -1 };                                       // ↑
 }
 
+export function useTotem(player, map) {
+  if (!player.has("totem")) return;
+
+  const item = ITEMS.find(i => i.type === "totem");
+  if (!item || item.placed) return;
+
+  // 設置位置：プレイヤー足元
+  const x = Math.floor(player.px);
+  const y = Math.floor(player.py);
+
+  // 壁の上には置けない
+  if (map[y][x] === "#") return;
+
+  item.x = x + 0.5;
+  item.y = y + 0.5;
+  item.placed = true;
+
+  // インベントリから消す
+  player.inventory.totem = false;
+}
+
 export function usePickaxe(player, map) {
   if (!player.has("pickaxe")) return;
 
   const dir = getFacingDir(player.angle);
 
-  // プレイヤーのいるマスを「ドア扱い」
   const door = {
     x: Math.floor(player.px),
     y: Math.floor(player.py)
   };
 
-  digFromDoor(map, door, dir);
+  const count = digFromDoor(map, door, dir);
+  if (count) {
+    player.inventory["pickaxe"] = false;
+    SFX.brokenwall.audio.play();
+  }
 }
 
 function pickupItem(item) {
@@ -224,7 +334,6 @@ export function checkItemPickup() {
     const dist = Math.hypot(dx, dy);
 
     if (dist < 0.6) {
-      console.log("hello!!!")
       pickupItem(item);
     }
   }
@@ -232,19 +341,28 @@ export function checkItemPickup() {
 
 export function drawItem(canvas, ctx, pitch) {
   for (const item of ITEMS) {
-    if (item.taken) return;
+    if (item.taken && !item.placed) continue;
 
     const dx = item.x - player.px;
     const dy = item.y - player.py;
     const dist = Math.hypot(dx, dy);
 
     const angleTo = Math.atan2(dy, dx) - player.angle;
-    if (Math.abs(angleTo) > BASE_FOV / 2) return;
+    if (Math.abs(angleTo) > BASE_FOV / 2) continue;
 
     const screenX =
       (0.5 + angleTo / BASE_FOV) * canvas.width;
-    
-    drawSword(screenX, canvas.height / 2 + pitch, dist, canvas, ctx);
-    drawPickaxe(screenX, canvas.height / 2 + pitch, dist, canvas, ctx);
+
+    const centerY = canvas.height / 2 + pitch;
+
+    if (item.type === "sword") {
+      drawSword(screenX, centerY, dist, canvas, ctx);
+    }
+    if (item.type === "pickaxe") {
+      drawPickaxe(screenX, centerY, dist, canvas, ctx);
+    }
+    if (item.type === "totem") {
+      drawTotem(screenX, centerY, dist, canvas, ctx);
+    }
   }
 }

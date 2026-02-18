@@ -1,4 +1,6 @@
 import { setGameOver } from "/GoodGame/FPSGame/GameState.js";
+import { ITEMS } from "/GoodGame/FPSGame/shared.js";
+import { SFX } from "/GoodGame/FPSGame/sound.js";
 
 export const GAS_MAX = 100;
 export const GAS_INC_RATE = 0.02;   // 毎フレーム増加0.02?
@@ -23,6 +25,26 @@ export function updateGas(player, startRoom) {
   if (player.gasLevel >= GAS_MAX) {
     player.gasLevel = GAS_MAX;
     setGameOver();
+  }
+}
+
+export function updateTotemHealing(player) {
+  for (const item of ITEMS) {
+    if (item.type !== "totem") continue;
+    if (!item.placed) continue;
+
+    const d = Math.hypot(player.px - item.x, player.py - item.y);
+
+    if (d <= item.radius) {
+      player.gasLevel = Math.max(
+        0,
+        player.gasLevel - item.healRate
+      );
+      SFX.healing.audio.loop = true;
+      SFX.healing.audio.play();
+    } else {
+      SFX.healing.audio.pause();
+    }
   }
 }
 

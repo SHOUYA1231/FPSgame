@@ -1,12 +1,12 @@
 // main.js
-import { drawItem, checkItemPickup, drawHeldSword, drawHeldPickaxe, usePickaxe } from "/GoodGame/FPSGame/sword.js";
+import { drawItem, checkItemPickup, drawHeldSword, drawHeldPickaxe, drawHeldTotem, usePickaxe, useTotem } from "/GoodGame/FPSGame/sword.js";
 import { rand } from "/GoodGame/FPSGame/GenLeaflet.js";
 import { drawMiniMap } from "/GoodGame/FPSGame/drawMiniMap.js";
 import {MAP_W, MAP_H, BASE_FOV, MAP, ITEMS, player, setVisited} from "/GoodGame/FPSGame/shared.js";
 import { generateMap } from "/GoodGame/FPSGame/MapGenerator.js";
 import { resumeAudio,SFX, stopAllSounds } from "/GoodGame/FPSGame/sound.js";
 import { GameState, gameState } from "/GoodGame/FPSGame/GameState.js";
-import { updateGas, drawGasOverlay, drawGasGauge } from "/GoodGame/FPSGame/Gas/toxicGas.js";
+import { updateGas, drawGasOverlay, drawGasGauge,updateTotemHealing } from "/GoodGame/FPSGame/Gas/toxicGas.js";
 import { updateGasSound } from "/GoodGame/FPSGame/Gas/GasSound.js";
 import { drawGameOver } from "/GoodGame/FPSGame/GameOver.js";
 import { drawTitle, restartGame } from "/GoodGame/FPSGame/restart.js";
@@ -27,10 +27,6 @@ resize();
 canvas.addEventListener("click", () => {
   canvas.requestPointerLock();
 });
-
-/* =====================
-   BGM 設定
-===================== */
 
 /* =====================
    BSP マップ生成
@@ -96,8 +92,8 @@ let ITEM_MAP = Array.from({length:MAP_H},()=>Array(MAP_W).fill(null));
 function placeItems() {
   for (const it of ITEMS) {
     while (true) {
-      const x = rand(1, MAP_W - 2);
-      const y = rand(1, MAP_H - 2);
+      const x = 45;//rand(1, MAP_W - 2);
+      const y = 45;//rand(1, MAP_H - 2);
       if (MAP[y][x] === " ") {
         it.x = x + 0.5;
         it.y = y + 0.5;
@@ -106,16 +102,15 @@ function placeItems() {
     }
   }
 }
-placeItems();
+//placeItems();
 
 /* =====================
    Input
 ===================== */
 addEventListener("keydown",e=>{
   keys[e.key]=true;
-  if(e.key==="1") equipped=0;
-  if(e.key==="2") equipped=1;
-  if(e.key==="e") usePickaxe(player, MAP);
+  if(e.key==="1") useTotem(player, MAP);
+  if(e.key==="2") usePickaxe(player, MAP);
 });
 addEventListener("keyup",e=>keys[e.key]=false);
 
@@ -255,9 +250,11 @@ function loop() {
     updateGasSound(player, safeRoom);
     drawGasOverlay(ctx, player.gasLevel);
     drawGasGauge(ctx, player);
+    updateTotemHealing(player);
     checkItemPickup();
     drawHeldSword(canvas, ctx);
     drawHeldPickaxe(canvas,ctx);
+    drawHeldTotem(canvas,ctx);
 
 
   } else if (gameState === GameState.GAME_OVER) {
