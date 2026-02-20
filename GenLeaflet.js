@@ -130,10 +130,10 @@ export function carveSafeRoom(map, width, height) {
     w: outerW,
     h: outerH,
     doors: [
-      { x: cx, y: oy },
-      { x: cx, y: oy + outerH - 1 },
-      { x: ox, y: cy },
-      { x: ox + outerW - 1, y: cy }
+      { x: cx, y: oy,               closed: false },
+      { x: cx, y: oy + outerH - 1,  closed: false },
+      { x: ox, y: cy,               closed: false },
+      { x: ox + outerW - 1, y: cy,  closed: false }
     ]
   };
 }
@@ -153,7 +153,7 @@ export function digFromDoor(map, door, dir) {
     x < map[0].length - 1
   ) {
     // 既存の部屋 or 通路に当たったら終了
-    if (map[y][x] === " ") {
+    if (map[y][x] === " " || map[y][x] === "D") {
       return t;
     }
 

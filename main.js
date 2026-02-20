@@ -1,15 +1,18 @@
 // main.js
-import { drawItem, checkItemPickup, drawHeldSword, drawHeldPickaxe, drawHeldTotem, usePickaxe, useTotem } from "/GoodGame/FPSGame/sword.js";
-import { rand } from "/GoodGame/FPSGame/GenLeaflet.js";
+import { drawItemWheel, drawItem, checkItemPickup, usePickaxe, useTotem, useShovel, useGasMask, updateGasMask, drawGasMaskHint } from "/GoodGame/FPSGame/sword.js";
+import { updateEnemies } from "/GoodGame/FPSGame/enemy.js";
 import { drawMiniMap } from "/GoodGame/FPSGame/drawMiniMap.js";
 import {MAP_W, MAP_H, BASE_FOV, MAP, ITEMS, player, setVisited} from "/GoodGame/FPSGame/shared.js";
-import { generateMap } from "/GoodGame/FPSGame/MapGenerator.js";
-import { resumeAudio,SFX, stopAllSounds } from "/GoodGame/FPSGame/sound.js";
-import { GameState, gameState } from "/GoodGame/FPSGame/GameState.js";
+import { generateMap, isWall } from "/GoodGame/FPSGame/MapGenerator.js";
+import { resumeAudio,SFX, stopAllSounds, isWalking } from "/GoodGame/FPSGame/sound.js";
+import { GameState, gameState, setGameClear, setPlaying } from "/GoodGame/FPSGame/GameState.js";
 import { updateGas, drawGasOverlay, drawGasGauge,updateTotemHealing } from "/GoodGame/FPSGame/Gas/toxicGas.js";
 import { updateGasSound } from "/GoodGame/FPSGame/Gas/GasSound.js";
 import { drawGameOver } from "/GoodGame/FPSGame/GameOver.js";
-import { drawTitle, restartGame } from "/GoodGame/FPSGame/restart.js";
+import { drawGameClear } from "/GoodGame/FPSGame/GameClear.js"
+import { drawTitle, restartGame, updatePanel } from "/GoodGame/FPSGame/settings.js";
+import { tryInstallDoor, drawDoorMaterialHUD, isClear } from "/GoodGame/FPSGame/door.js";
+import { ENEMIES, drawChaser } from "/GoodGame/FPSGame/enemy.js";
 
 /* =====================
    Canvas 初期化
@@ -18,11 +21,17 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
 function resize() {
-  (canvas).width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+
+  const rect = canvas.getBoundingClientRect();
+  canvas.width  = rect.width  * dpr;
+  canvas.height = rect.height * dpr;
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
+
 window.addEventListener("resize", resize);
-resize();
+requestAnimationFrame(resize);
 
 canvas.addEventListener("click", () => {
   canvas.requestPointerLock();
@@ -44,6 +53,7 @@ const zBuffer = new Array(canvas.width);
 // 疑似上下視点
 let pitch = 0;
 const PITCH_LIMIT = 300;
+let ONCE = true;
 
 const MOVE_SPEED = 0.03;
 const MOUSE_SENS = 0.002;
@@ -87,7 +97,8 @@ player.py = Math.floor(MAP_H / 2) + 0.5;
 /* =====================
    Items
 ===================== */
-let ITEM_MAP = Array.from({length:MAP_H},()=>Array(MAP_W).fill(null));
+let itemAngle = 0;        // 現在の回転角
+let targetAngle = 0;     // 目標角（ホイールで変える）
 
 function placeItems() {
   for (const it of ITEMS) {
@@ -107,41 +118,71 @@ function placeItems() {
 /* =====================
    Input
 ===================== */
-addEventListener("keydown",e=>{
-  keys[e.key]=true;
-  if(e.key==="1") useTotem(player, MAP);
-  if(e.key==="2") usePickaxe(player, MAP);
-});
-addEventListener("keyup",e=>keys[e.key]=false);
+let selectedItemIndex = 0;
+let lastWheelTime = 0;
+const WHEEL_COOLDOWN = 250; // ms
 
-function pickup(){
-  for (let i = ITEMS.length - 1; i >= 0; i--) {
-    const it = ITEMS[i];
-    const dx = it.x - player.px;
-    const dy = it.y - player.py;
-    if (Math.sqrt(dx*dx + dy*dy) < 0.6) {
-      inventory.push(it.type);
-      ITEMS.splice(i, 1); // ワールドから消える
-      break;
-    }
+const usableItems = [
+  "sword",
+  "pickaxe",
+  "shovel",
+  "gasmask",
+  "totem",
+];
+
+window.addEventListener("wheel", e => {
+  if (gameState !== GameState.PLAYING) return;
+  const now = performance.now();
+  if (now - lastWheelTime < WHEEL_COOLDOWN) return;
+
+  lastWheelTime = now;
+  const step = (Math.PI * 2) / usableItems.length;
+
+  if (e.deltaY > 0) {
+    selectedItemIndex =
+      (selectedItemIndex + 1) % usableItems.length;
+  } else {
+    selectedItemIndex =
+      (selectedItemIndex - 1 + usableItems.length) % usableItems.length;
   }
-}
+
+  targetAngle = -selectedItemIndex * step;
+
+});
+window.addEventListener("mousedown", e => {
+  if (e.button === 0) { // 左クリック
+    const item = usableItems[selectedItemIndex];
+
+    if (item === "totem")   useTotem(player, MAP);
+    if (item === "pickaxe") usePickaxe(player, MAP);
+    if (item === "shovel")  useShovel(player);
+    if (item === "gasmask") useGasMask(player);
+  } else if (e.button === 2) { // 右クリック
+    e.preventDefault(); // メニュー殺す
+
+    if (gameState !== GameState.PLAYING) return;
+
+    tryInstallDoor(player, safeRoom);
+  }
+});
 
 /* =====================
    メインループ
 ===================== */
-function loop() {
-  let moving = false;
+function loop(time) {
+  player.isMoving = false;
   let nx = player.px, ny = player.py;
 
-  if (keys["w"]) { nx += Math.cos(player.angle) * MOVE_SPEED; ny += Math.sin(player.angle) * MOVE_SPEED; moving = true; }
-  if (keys["s"]) { nx -= Math.cos(player.angle) * MOVE_SPEED; ny -= Math.sin(player.angle) * MOVE_SPEED; moving = true; }
-  if (keys["a"]) { nx += Math.cos(player.angle - Math.PI / 2) * MOVE_SPEED; ny += Math.sin(player.angle - Math.PI / 2) * MOVE_SPEED; moving = true; }
-  if (keys["d"]) { nx += Math.cos(player.angle + Math.PI / 2) * MOVE_SPEED; ny += Math.sin(player.angle + Math.PI / 2) * MOVE_SPEED; moving = true; }
+  if (keys["w"]) { nx += Math.cos(player.angle) * MOVE_SPEED; ny += Math.sin(player.angle) * MOVE_SPEED; player.isMoving = true; }
+  if (keys["s"]) { nx -= Math.cos(player.angle) * MOVE_SPEED; ny -= Math.sin(player.angle) * MOVE_SPEED; player.isMoving = true; }
+  if (keys["a"]) { nx += Math.cos(player.angle - Math.PI / 2) * MOVE_SPEED; ny += Math.sin(player.angle - Math.PI / 2) * MOVE_SPEED; player.isMoving = true; }
+  if (keys["d"]) { nx += Math.cos(player.angle + Math.PI / 2) * MOVE_SPEED; ny += Math.sin(player.angle + Math.PI / 2) * MOVE_SPEED; player.isMoving = true; }
 
-  if (MAP[Math.floor(ny)][Math.floor(nx)] === " ") {
+  if (!isWall(nx, ny)) {
     player.px = nx; player.py = ny;
   }
+
+  itemAngle += (targetAngle - itemAngle) * 0.1;
 
   //shrink = moving ? Math.min(MAX_SHRINK, shrink + SHRINK_SPEED) : 0;
   const scale = 1.0 - shrink;
@@ -161,17 +202,21 @@ function loop() {
       dist += 0.01;
       hitX = player.px + Math.cos(rayangle) * dist;
       hitY = player.py + Math.sin(rayangle) * dist;
-      if (MAP[Math.floor(hitY)][Math.floor(hitX)] === "#") break;// || MAP[Math.floor(hitY)][Math.floor(hitX)] === "d") break;
+      if (isWall(hitX, hitY)) break;
     }
 
     const tile = MAP[Math.floor(hitY)][Math.floor(hitX)];
-    const isDoor = tile === "d";
+    const isDoor = tile === "D";
 
     const wallH = (canvas.height / (dist + 0.0001)) * scale;
     const centerY = canvas.height / 2 + pitch;
     const top = centerY - wallH / 2;
     const bottom = centerY + wallH / 2;
-    zBuffer[col] = dist;
+
+    const angleDiff = rayangle - player.angle;
+    const correctedDist = dist * Math.cos(angleDiff);
+    zBuffer[col] = correctedDist;
+
     setVisited(player.px, player.py);
 
     /* 壁の向き判定 */
@@ -191,40 +236,15 @@ function loop() {
       ctx.strokeStyle = `rgb(${shade},${shade*0.6},0)`; // 木っぽい
     } else {
       ctx.strokeStyle = `rgb(${shade},${shade},${shade})`;
+      if (gameState == GameState.UNDERGROUND) {
+        ctx.strokeStyle = "rgba(30,30,30,0.9)";
+      }
     }
 
     ctx.beginPath();
     ctx.moveTo(col, top);
     ctx.lineTo(col, bottom);
     ctx.stroke();
-
-    for (const item of ITEMS) {
-      const dx = item.x - player.px;
-      const dy = item.y - player.py;
-      const dist = Math.sqrt(dx*dx + dy*dy);
-
-      const angleToItem = Math.atan2(dy, dx) - player.angle;
-      const normangle = ((player.angleToItem + Math.PI) % (2*Math.PI)) - Math.PI;
-
-      if (Math.abs(normangle) < fov / 2 && dist > 0.3) {
-        const screenX = Math.floor(
-          (0.5 + normangle / fov) * canvas.width
-        );
-
-        if (zBuffer[screenX] && dist > zBuffer[screenX]) continue;
-
-        const size = canvas.height / dist * 0.3;
-        const y = canvas.height / 2 - size / 2 + pitch;
-
-        ctx.fillStyle = item.type === "hammer" ? "orange" : "cyan";
-        ctx.fillRect(
-          screenX - size / 2,
-          y,
-          size,
-          size
-        );
-      }
-    }
 
     /* ==== 角ハイライト ==== */
     if (prevWallType !== null && wallType !== prevWallType && isCorner(hitX, hitY)) {
@@ -240,26 +260,41 @@ function loop() {
     prevWallType = wallType;
   }
 
+  /* === クリア条件 === */
+  if (isClear(safeRoom) && ONCE) {
+    stopAllSounds();
+    setGameClear();
+    SFX.clear.audio.play();
+    ONCE = false
+  }
+
   if (gameState === GameState.TITLE) {
     drawTitle(canvas, ctx);
-  }else if (gameState === GameState.PLAYING) {
-    drawItem(canvas, ctx, pitch);
+  } else if (gameState === GameState.PLAYING || gameState == GameState.UNDERGROUND) {
+    drawItemWheel(usableItems, itemAngle, canvas, ctx);
+    drawItem(canvas, ctx, pitch, zBuffer);
     drawMiniMap(canvas,ctx);
+    isWalking(player);
+    updatePanel(canvas, ctx, pitch, zBuffer);
+
 
     updateGas(player, safeRoom);
     updateGasSound(player, safeRoom);
     drawGasOverlay(ctx, player.gasLevel);
     drawGasGauge(ctx, player);
     updateTotemHealing(player);
+    drawDoorMaterialHUD(canvas, ctx, player);
     checkItemPickup();
-    drawHeldSword(canvas, ctx);
-    drawHeldPickaxe(canvas,ctx);
-    drawHeldTotem(canvas,ctx);
+    updateGasMask();
+    drawGasMaskHint(ctx, canvas);
 
-
+    updateEnemies();
+    drawChaser(ctx, ENEMIES, zBuffer, time * 0.001);
   } else if (gameState === GameState.GAME_OVER) {
     stopAllSounds();
     drawGameOver(ctx, canvas);
+  } else if (gameState === GameState.GAME_CLEAR) {
+    drawGameClear(ctx, canvas);
   }
 
   requestAnimationFrame(loop);
@@ -285,6 +320,13 @@ window.addEventListener("keydown", (e) => {
   }
   if (gameState === GameState.GAME_OVER) {
     if (e.key === "r" || e.key === "R") {
+      restartGame();
+    }
+    return;
+  }
+  if (gameState === GameState.GAME_CLEAR) {
+    if (e.key) {
+      setPlaying()
       restartGame();
     }
     return;

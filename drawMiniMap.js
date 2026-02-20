@@ -1,6 +1,7 @@
 /* =====================
    ミニマップ
 ===================== */
+import { GameState, gameState } from "/GoodGame/FPSGame/GameState.js";
 import {MAP_W, MAP_H, MAP, player, visited} from "/GoodGame/FPSGame/shared.js";
 
 const MINI_SCALE = 6;
@@ -30,25 +31,29 @@ export function drawMiniMap(canvas, ctx) {
   ctx.fillStyle = "rgba(0,0,0,0.7)";
   ctx.fillRect(-5, -5, viewW + 10, viewH + 10);
 
-  // マップ描画（24×24 だけ）
-  for (let y = 0; y < MINI_VIEW; y++) {
-    for (let x = 0; x < MINI_VIEW; x++) {
-      const mx = startX + x;
-      const my = startY + y;
+  if (gameState == GameState.PLAYING){
+    // マップ描画（24×24 だけ）
+    for (let y = 0; y < MINI_VIEW; y++) {
+      for (let x = 0; x < MINI_VIEW; x++) {
+        const mx = startX + x;
+        const my = startY + y;
 
-      if (MAP[my][mx] === "#") {
-        ctx.fillStyle = "#555";
-      } else if (visited[my][mx]) {
-        ctx.fillStyle = "#900"; // 通過済み
-      } else {
-        ctx.fillStyle = "#111"; // 未探索
+        if (MAP[my][mx] === "#") {
+          ctx.fillStyle = "#555";
+        } else if (MAP[my][mx] === "D") {
+          ctx.fillStyle = "#A50";
+        } else if (visited[my][mx]) {
+          ctx.fillStyle = "#900"; // 通過済み
+        } else {
+          ctx.fillStyle = "#111"; // 未探索
+        }
+        ctx.fillRect(
+          x * MINI_SCALE,
+          y * MINI_SCALE,
+          MINI_SCALE,
+          MINI_SCALE
+        );
       }
-      ctx.fillRect(
-        x * MINI_SCALE,
-        y * MINI_SCALE,
-        MINI_SCALE,
-        MINI_SCALE
-      );
     }
   }
 

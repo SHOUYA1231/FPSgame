@@ -1,6 +1,7 @@
 import { setGameOver } from "/GoodGame/FPSGame/GameState.js";
 import { ITEMS } from "/GoodGame/FPSGame/shared.js";
 import { SFX } from "/GoodGame/FPSGame/sound.js";
+import { usingShovel } from "/GoodGame/FPSGame/sword.js";
 
 export const GAS_MAX = 100;
 export const GAS_INC_RATE = 0.02;   // 毎フレーム増加0.02?
@@ -19,7 +20,7 @@ export function updateGas(player, startRoom) {
   if (isInStartRoom(Math.floor(player.px), Math.floor(player.py), startRoom)) {
     player.gasLevel -= GAS_DEC_RATE;
   } else {
-    player.gasLevel += GAS_INC_RATE;
+    player.gasLevel += GAS_INC_RATE * usingShovel;
   }
   player.gasLevel = Math.max(0, Math.min(GAS_MAX, player.gasLevel));
   if (player.gasLevel >= GAS_MAX) {
